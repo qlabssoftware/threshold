@@ -36,6 +36,25 @@ struct ResultsTests {
         #expect(overallStatus(results: [r("a", .done)], skipped: [notInstalled], quarantined: []) == "OK")
     }
 
+    @Test func skippedDuringTheRunIsReported() {
+        func s(_ id: String, _ reason: String, counts: Bool) -> ItemResult {
+            ItemResult(id: id, displayName: id, state: .skipped, reason: reason, versionBefore: nil,
+                       versionAfter: nil, durationSeconds: 0, countsAsFailure: counts)
+        }
+        // Not started because the cap was reached: not a failure, but not "OK" either.
+        #expect(overallStatus(results: [r("a", .done), s("b", "not started (cap)", counts: false)],
+                              skipped: [], quarantined: []) == "SKIPPED: b (not started (cap))")
+        // Runtime skips that count toward quarantine are failures.
+        #expect(overallStatus(results: [s("h", "pre-install hook failed", counts: true),
+                                        s("c", "cancelled at cap", counts: true)],
+                              skipped: [], quarantined: []) == "FAILED: h,c")
+        // Planning skips come first, then runtime skips.
+        #expect(overallStatus(results: [r("a", .stillRunning), s("b", "not started (cap)", counts: false)],
+                              skipped: [SkippedItem(id: "z", reason: "cached package missing", countsAsFailure: false)],
+                              quarantined: [])
+                == "STILL RUNNING: a; SKIPPED: z (cached package missing), b (not started (cap))")
+    }
+
     @Test func blockedComesFirst() {
         #expect(overallStatus(results: [r("a", .skipped)], skipped: [], quarantined: [],
                               blocked: "battery below 20%") == "BLOCKED: battery below 20%")
